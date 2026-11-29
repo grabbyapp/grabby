@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="monetag" content="4cc4e2817ac4d12a16ad7e06510e1447">
+<title>Grabby Sponsor</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  .wrap{display:flex;align-items:center;justify-content:center;width:100%;min-height:112px;padding:8px}
+  .card{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid #e4e4e7;text-decoration:none;color:#111;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+  .card:active{transform:scale(.99)}
+  .img{width:48px;height:48px;border-radius:10px;object-fit:cover;border:1px solid #e4e4e7;flex:0 0 auto;display:none}
+  .txt{flex:1 1 auto;min-width:0}
+  .txt b{display:block;font-size:14px;line-height:1.25;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .txt small{display:block;font-size:12px;color:#52525b;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .cta{flex:0 0 auto;background:#111;color:#fff;padding:8px 13px;border-radius:10px;font-size:12.5px;font-weight:800;white-space:nowrap}
+  @media (prefers-color-scheme:dark){
+    .card{background:#18181b;border-color:#2e2e34;color:#f4f4f5}
+    .txt small{color:#a1a1aa}
+    .cta{background:#fff;color:#111}
+  }
+  html.dark .card{background:#18181b;border-color:#2e2e34;color:#f4f4f5}
+  html.dark .txt small{color:#a1a1aa}
+  html.dark .cta{background:#fff;color:#111}
+</style>
+<script>if(/[?&]theme=dark\b/.test(location.search))document.documentElement.classList.add('dark');</script>
+</head>
+<body>
+<div class="wrap">
+  <a class="card" id="offerCard" href="https://uplcm.com/4/12377419" target="_blank" rel="noopener noreferrer sponsored">
+    <img class="img" id="offerImg" alt="">
+    <span class="txt">
+      <b id="offerTitle">Sponsored Offer</b>
+      <small id="offerSub">Tap to check today's partner offer — keeps Grabby 100% free.</small>
+    </span>
+    <span class="cta" id="offerCta">Open Offer</span>
+  </a>
+</div>
+<script>
+(function () {
+  var ENDPOINT = 'https://dlpltvlemrmnilsflofn.supabase.co/functions/v1/grabby-messenger';
+  var q = new URLSearchParams(location.search);
+  var card = document.getElementById('offerCard');
+  function applyMeta(ad) {
+    if (!ad) return;
+    var link = (ad.banner_url || ad.direct_link || '').trim();
+    if (link) card.href = link;
+    if (ad.banner_title) document.getElementById('offerTitle').textContent = ad.banner_title;
+    if (ad.banner_subtitle) document.getElementById('offerSub').textContent = ad.banner_subtitle;
+    if (ad.banner_cta) document.getElementById('offerCta').textContent = ad.banner_cta;
+    if (ad.banner_img) {
+      var im = document.getElementById('offerImg');
+      im.src = ad.banner_img;
+      im.style.display = 'block';
+    }
+    var tag = (ad.site_banner_html || ad.banner_html || '').trim();
+    injectTag(tag);
+  }
+  var tagInjected = false;
+  function injectTag(tagHtml) {
+    if (tagInjected) return;
+    tagInjected = true;
+    if (tagHtml && /<script/i.test(tagHtml)) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = tagHtml;
+      tmp.querySelectorAll('script').forEach(function (orig) {
+        var sc = document.createElement('script');
+        for (var i = 0; i < orig.attributes.length; i++) sc.setAttribute(orig.attributes[i].name, orig.attributes[i].value);
+        if (orig.textContent) sc.textContent = orig.textContent;
+        document.head.appendChild(sc);
+      });
+      return;
+    }
+    // Default Monetag In-Page Push Zone 12378282 on verified grabbyapp.github.io origin
+    (function (s) {
+      s.dataset.zone = '12378282';
+      s.src = 'https://nap5k.com/tag.min.js';
+    })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+  }
+  if (q.get('link')) card.href = q.get('link');
+  if (q.get('title')) document.getElementById('offerTitle').textContent = q.get('title');
+  if (q.get('sub')) document.getElementById('offerSub').textContent = q.get('sub');
+  if (q.get('cta')) document.getElementById('offerCta').textContent = q.get('cta');
+
+  card.addEventListener('click', function () {
+    try {
+      fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ad_event', kind: 'banner_click' }), keepalive: true }).catch(function () {});
+    } catch (e) {}
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ grabbyAdClick: card.href }, '*');
+      }
+    } catch (e) {}
+  });
+
+  fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ads_config' }) })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (d && d.ads && d.ads.enabled) applyMeta(d.ads);
+      else injectTag('');
+    })
+    .catch(function () { injectTag(''); });
+})();
+</script>
+</body>
+</html>
