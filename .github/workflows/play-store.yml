@@ -1,0 +1,95 @@
+# Builds a Play Console upload without publishing a GitHub release.
+# Run it from the Actions tab (Run workflow), or push a tag like play-5.9.
+# This build disables sideload/self-update code so it does not trip Play's
+# "downloaded executable code / self updating APK" checks.
+name: Build Grabby for Play Store
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["play-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the app source
+        run: |
+          unzip -q -o source.zip -d .
+          ls
+
+      - name: Phone helpers (reuse last build if nothing changed)
+        id: nat
+        uses: actions/cache@v4
+        with:
+          path: natives
+          key: natives-${{ hashFiles('tools/build-natives.sh') }}
+
+      - name: Build phone helpers (QuickJS for YouTube + ffmpeg)
+        if: steps.nat.outputs.cache-hit != 'true'
+        run: bash tools/build-natives.sh natives
+
+      - name: Put the helpers into the app
+        run: |
+          mkdir -p app/src/main/jniLibs
+          cp -r natives/arm64-v8a app/src/main/jniLibs/
+          ls -laR app/src/main/jniLibs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5        # Chaquopy needs the same Python version as the app (3.12)
+        with:
+          python-version: "3.12"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Read version
+        id: ver
+        run: echo "v=$(tr -d '[:space:]' < app/src/main/python/vidgrab/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key (same certificate as the existing app)
+        env:
+          KS: ${{ secrets.GRABBY_KEYSTORE }}
+          GRABBY_KS_PASS: ${{ secrets.GRABBY_KS_PASS }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$GRABBY_KS_PASS" ]; then echo "::error::Add the GRABBY_KEYSTORE and GRABBY_KS_PASS secrets (Settings > Secrets and variables > Actions)"; exit 1; fi
+          echo "$KS" | base64 -d > grabby-release.jks
+
+      - name: Build Play-safe app bundle
+        env:
+          GRABBY_KS_PASS: ${{ secrets.GRABBY_KS_PASS }}
+        run: gradle bundleRelease -Pgrabby.arm64Only=true -Pgrabby.playBuild=true --no-daemon --stacktrace
+
+      - name: Build Play-safe APK (optional for existing Play apps)
+        env:
+          GRABBY_KS_PASS: ${{ secrets.GRABBY_KS_PASS }}
+        run: gradle assembleRelease -Pgrabby.arm64Only=true -Pgrabby.playBuild=true --no-daemon --stacktrace
+
+      - name: Name the uploads
+        run: |
+          cp app/build/outputs/bundle/release/app-release.aab Grabby-Play.aab
+          cp app/build/outputs/apk/release/app-release.apk Grabby-Play.apk
+          sha256sum Grabby-Play.aab > Grabby-Play.aab.sha256
+          sha256sum Grabby-Play.apk > Grabby-Play.apk.sha256
+          ls -lh Grabby-Play.*
+
+      - name: Upload Play Store files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grabby-Play-${{ steps.ver.outputs.v }}
+          path: |
+            Grabby-Play.aab
+            Grabby-Play.aab.sha256
+            Grabby-Play.apk
+            Grabby-Play.apk.sha256
+          if-no-files-found: error
