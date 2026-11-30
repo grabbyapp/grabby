@@ -72,12 +72,21 @@ jobs:
       - name: Name it Grabby.apk
         run: cp app/build/outputs/apk/release/app-release.apk Grabby.apk
 
+      - name: Sign Grabby.apk for updates
+        env:
+          GRABBY_UPDATE_SIGNING_KEY: ${{ secrets.GRABBY_UPDATE_SIGNING_KEY }}
+        run: |
+          python -m pip install cryptography
+          python tools/sign_update.py Grabby.apk
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: Grabby ${{ steps.ver.outputs.v }}
-          files: Grabby.apk
+          files: |
+            Grabby.apk
+            Grabby.apk.sig
           make_latest: true
           body_path: RELEASE_NOTES.md
           fail_on_unmatched_files: true
@@ -115,7 +124,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller flask yt-dlp yt-dlp-ejs imageio-ffmpeg certifi pillow pywebview pythonnet
+          pip install pyinstaller flask yt-dlp yt-dlp-ejs imageio-ffmpeg certifi pillow pywebview pythonnet cryptography
           cp -r app/src/main/python/vidgrab desktop/vidgrab
           rm -rf desktop/vidgrab/__pycache__ desktop/vidgrab/server.py
           python -c "from PIL import Image; Image.open('desktop/vidgrab/static/icons/icon-512.png').convert('RGBA').save('desktop/grabby.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
@@ -123,10 +132,16 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed --name Grabby-Windows --icon grabby.ico \
             --add-data "vidgrab;vidgrab" --add-data "grabby.ico;." --add-binary "qjs.exe;." \
             --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all imageio_ffmpeg --collect-submodules flask \
-            --collect-all webview --collect-all clr_loader --collect-all pythonnet --hidden-import clr \
+            --collect-all webview --collect-all clr_loader --collect-all pythonnet --collect-all cryptography --hidden-import clr \
             --hidden-import vidgrab.app --hidden-import vidgrab.qr --hidden-import vidgrab.vault --hidden-import vidgrab.billing \
             grabby_desktop.py
           ls -la dist
+
+      - name: Sign Grabby-Windows.exe for updates
+        shell: bash
+        env:
+          GRABBY_UPDATE_SIGNING_KEY: ${{ secrets.GRABBY_UPDATE_SIGNING_KEY }}
+        run: python tools/sign_update.py desktop/dist/Grabby-Windows.exe
 
       - name: Check that it installs and opens in its own window
         shell: bash
@@ -154,7 +169,9 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: Grabby ${{ steps.ver.outputs.v }}
-          files: desktop/dist/Grabby-Windows.exe
+          files: |
+            desktop/dist/Grabby-Windows.exe
+            desktop/dist/Grabby-Windows.exe.sig
           make_latest: true
           body_path: RELEASE_NOTES.md
           fail_on_unmatched_files: true

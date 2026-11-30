@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://gc.zgo.at https://www.goatcounter.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://grabbyapp.goatcounter.com https://dlpltvlemrmnilsflofn.supabase.co; frame-src 'self' https://grabbyapp.github.io; object-src 'none'; base-uri 'self'">
 <meta name="monetag" content="4cc4e2817ac4d12a16ad7e06510e1447">
 <title>Grabby – Save any video in HD (Android app)</title>
 <meta name="description" content="Grabby saves Facebook, Instagram, TikTok, X and YouTube videos in HD as MP4 or MP3. Free Android app.">
@@ -352,11 +353,20 @@ document.addEventListener('click', function (e) {
 </script>
 <script data-goatcounter="https://grabbyapp.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <script>
-// Live remote ads managed from Grabby Admin (Monetag / Adsterra / Custom Sponsor)
+// Live remote ads managed from Grabby Admin: structured fields only, never remote HTML/scripts
 (function () {
   var ENDPOINT = 'https://dlpltvlemrmnilsflofn.supabase.co/functions/v1/grabby-messenger';
   function ping(kind) {
     try { fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ad_event', kind: kind }), keepalive: true }).catch(function () {}); } catch (e) {}
+  }
+  function httpsUrl(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!/^https:\/\//i.test(s) || s.length > 2000) return '';
+    try { return new URL(s).protocol === 'https:' ? s : ''; } catch (e) { return ''; }
+  }
+  function field(v, max, fallback) {
+    var s = String(v == null ? '' : v).trim();
+    return s && s.length <= max ? s : fallback;
   }
   fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ads_config' }) })
     .then(function (r) { return r.ok ? r.json() : null; })
@@ -365,48 +375,40 @@ document.addEventListener('click', function (e) {
       if (!ad || !ad.enabled || !ad.site_enabled) return;
       var wrap = document.getElementById('siteAdWrap'), body = document.getElementById('siteAdBody');
       if (!wrap || !body) return;
-      var html = (ad.site_banner_html || ad.banner_html || '').trim();
-      var link = (ad.banner_url || ad.direct_link || '').trim();
-      if (html) {
-        var tmp = document.createElement('div');
-        tmp.innerHTML = html;
-        var scripts = tmp.querySelectorAll('script');
-        var nonScriptText = tmp.cloneNode(true);
-        nonScriptText.querySelectorAll('script').forEach(function (n) { n.remove(); });
-        if (scripts.length && !nonScriptText.innerHTML.trim()) {
-          scripts.forEach(function (orig) {
-            var sc = document.createElement('script');
-            for (var i = 0; i < orig.attributes.length; i++) {
-              sc.setAttribute(orig.attributes[i].name, orig.attributes[i].value);
-            }
-            if (orig.textContent) sc.textContent = orig.textContent;
-            document.head.appendChild(sc);
-          });
-          ping('site_impression');
-        } else {
-          var ifr = document.createElement('iframe');
-          ifr.sandbox = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation';
-          ifr.style.cssText = 'width:100%;min-height:100px;border:0;display:block;background:#fff';
-          ifr.srcdoc = '<!doctype html><html><body style="margin:0;display:grid;place-items:center;min-height:96px;overflow:hidden">' + html + '</body></html>';
-          body.appendChild(ifr);
-          wrap.style.display = 'block';
-          ping('site_impression');
-        }
+      var link = httpsUrl(ad.banner_url || ad.direct_link);
+      if (!link) return;
+      // Build the sponsor card locally with DOM APIs; remote values are text only.
+      var card = document.createElement('a');
+      card.setAttribute('href', link);
+      card.setAttribute('target', '_blank');
+      card.setAttribute('rel', 'noopener noreferrer sponsored');
+      card.style.cssText = 'display:flex;align-items:center;gap:14px;padding:14px 16px;text-decoration:none;color:#111';
+      var imgUrl = httpsUrl(ad.banner_img);
+      if (imgUrl) {
+        var im = document.createElement('img');
+        im.setAttribute('src', imgUrl); im.setAttribute('alt', '');
+        im.style.cssText = 'width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid #ddd';
+        card.appendChild(im);
       }
-      if (link && !body.children.length) {
-        var a = document.createElement('a');
-        a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer sponsored';
-        a.style.cssText = 'display:flex;align-items:center;gap:14px;padding:14px 16px;text-decoration:none;color:#111';
-        var imgHtml = ad.banner_img ? '<img src="' + ad.banner_img.replace(/"/g, '&quot;') + '" alt="" style="width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid #ddd">' : '';
-        a.innerHTML = imgHtml + '<span style="flex:1"><b style="display:block;font-size:15px"></b><small style="color:#555;font-size:13px"></small></span><span style="background:#111;color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13px;white-space:nowrap"></span>';
-        a.querySelector('b').textContent = ad.banner_title || 'Support Grabby';
-        a.querySelector('small').textContent = ad.banner_subtitle || 'Check out our sponsor to help keep Grabby running.';
-        a.querySelector('span:last-child').textContent = ad.banner_cta || 'Open Offer';
-        a.addEventListener('click', function () { ping('site_click'); });
-        body.appendChild(a);
-        wrap.style.display = 'block';
-        ping('site_impression');
-      }
+      var txt = document.createElement('span'); txt.style.cssText = 'flex:1';
+      var title = document.createElement('b'); title.style.cssText = 'display:block;font-size:15px';
+      title.textContent = field(ad.banner_title, 120, 'Support Grabby');
+      var sub = document.createElement('small'); sub.style.cssText = 'color:#555;font-size:13px';
+      sub.textContent = field(ad.banner_subtitle, 240, 'Check out our sponsor to help keep Grabby running.');
+      txt.appendChild(title); txt.appendChild(sub);
+      var cta = document.createElement('span');
+      cta.style.cssText = 'background:#111;color:#fff;padding:8px 14px;border-radius:10px;font-weight:800;font-size:13px;white-space:nowrap';
+      cta.textContent = field(ad.banner_cta, 40, 'Open Offer');
+      card.appendChild(txt); card.appendChild(cta);
+      var holder = document.createElement('div'); holder.appendChild(card);
+      // srcdoc markup is built here from local DOM nodes only; no remote HTML is inserted.
+      var ifr = document.createElement('iframe');
+      ifr.setAttribute('sandbox', 'allow-scripts allow-popups');
+      ifr.style.cssText = 'width:100%;min-height:100px;border:0;display:block;background:#fff';
+      ifr.srcdoc = '<!doctype html><html><body style="margin:0;display:grid;place-items:center;min-height:96px;overflow:hidden;font-family:system-ui,sans-serif">' + holder.innerHTML + '</body></html>';
+      body.appendChild(ifr);
+      wrap.style.display = 'block';
+      ping('site_impression');
     }).catch(function () {});
 })();
 </script>

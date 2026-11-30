@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://nap5k.com 'unsafe-inline'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; connect-src https://dlpltvlemrmnilsflofn.supabase.co https://nap5k.com;">
 <meta name="monetag" content="4cc4e2817ac4d12a16ad7e06510e1447">
 <title>Grabby Sponsor</title>
 <style>
@@ -41,56 +42,68 @@
 <script>
 (function () {
   var ENDPOINT = 'https://dlpltvlemrmnilsflofn.supabase.co/functions/v1/grabby-messenger';
+  var MONETAG_SCRIPT = 'https://nap5k.com/tag.min.js';
+  var MONETAG_ZONE = '12378282';
   var q = new URLSearchParams(location.search);
   var card = document.getElementById('offerCard');
-  function applyMeta(ad) {
-    if (!ad) return;
-    var link = (ad.banner_url || ad.direct_link || '').trim();
-    if (link) card.href = link;
-    if (ad.banner_title) document.getElementById('offerTitle').textContent = ad.banner_title;
-    if (ad.banner_subtitle) document.getElementById('offerSub').textContent = ad.banner_subtitle;
-    if (ad.banner_cta) document.getElementById('offerCta').textContent = ad.banner_cta;
-    if (ad.banner_img) {
-      var im = document.getElementById('offerImg');
-      im.src = ad.banner_img;
-      im.style.display = 'block';
-    }
-    var tag = (ad.site_banner_html || ad.banner_html || '').trim();
-    injectTag(tag);
+  var els = {
+    title: document.getElementById('offerTitle'),
+    sub: document.getElementById('offerSub'),
+    cta: document.getElementById('offerCta'),
+    img: document.getElementById('offerImg')
+  };
+  function httpsUrl(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!/^https:\/\//i.test(s) || s.length > 2000) return '';
+    try { return new URL(s).protocol === 'https:' ? s : ''; } catch (e) { return ''; }
   }
+  function bounded(v, max) {
+    var s = String(v == null ? '' : v).trim();
+    return s && s.length <= max ? s : '';
+  }
+  function applyStructured(ad) {
+    if (!ad) return;
+    var link = httpsUrl(ad.banner_url || ad.direct_link);
+    if (link) card.setAttribute('href', link);
+    var title = bounded(ad.banner_title, 120); if (title) els.title.textContent = title;
+    var sub = bounded(ad.banner_subtitle, 240); if (sub) els.sub.textContent = sub;
+    var cta = bounded(ad.banner_cta, 40); if (cta) els.cta.textContent = cta;
+    var img = httpsUrl(ad.banner_img);
+    if (img) { els.img.setAttribute('src', img); els.img.style.display = 'block'; }
+  }
+  // Only the fixed local Monetag tag is ever executed; never scripts from query or remote config.
   var tagInjected = false;
-  function injectTag(tagHtml) {
+  function injectTag() {
     if (tagInjected) return;
     tagInjected = true;
-    if (tagHtml && /<script/i.test(tagHtml)) {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = tagHtml;
-      tmp.querySelectorAll('script').forEach(function (orig) {
-        var sc = document.createElement('script');
-        for (var i = 0; i < orig.attributes.length; i++) sc.setAttribute(orig.attributes[i].name, orig.attributes[i].value);
-        if (orig.textContent) sc.textContent = orig.textContent;
-        document.head.appendChild(sc);
-      });
-      return;
-    }
-    // Default Monetag In-Page Push Zone 12378282 on verified grabbyapp.github.io origin
-    (function (s) {
-      s.dataset.zone = '12378282';
-      s.src = 'https://nap5k.com/tag.min.js';
-    })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+    var s = document.createElement('script');
+    s.dataset.zone = MONETAG_ZONE;
+    s.src = MONETAG_SCRIPT;
+    (document.body || document.documentElement).appendChild(s);
   }
-  if (q.get('link')) card.href = q.get('link');
-  if (q.get('title')) document.getElementById('offerTitle').textContent = q.get('title');
-  if (q.get('sub')) document.getElementById('offerSub').textContent = q.get('sub');
-  if (q.get('cta')) document.getElementById('offerCta').textContent = q.get('cta');
+  function parentOrigin() {
+    if (!document.referrer) return '';
+    try {
+      var u = new URL(document.referrer);
+      if (u.origin === 'https://grabbyapp.github.io') return u.origin;
+      if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) return u.origin;
+    } catch (e) {}
+    return '';
+  }
+  var qLink = httpsUrl(q.get('link'));
+  if (qLink) card.setAttribute('href', qLink);
+  var qTitle = bounded(q.get('title'), 120); if (qTitle) els.title.textContent = qTitle;
+  var qSub = bounded(q.get('sub'), 240); if (qSub) els.sub.textContent = qSub;
+  var qCta = bounded(q.get('cta'), 40); if (qCta) els.cta.textContent = qCta;
 
   card.addEventListener('click', function () {
     try {
       fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ad_event', kind: 'banner_click' }), keepalive: true }).catch(function () {});
     } catch (e) {}
     try {
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ grabbyAdClick: card.href }, '*');
+      var target = parentOrigin();
+      if (target && window.parent && window.parent !== window) {
+        window.parent.postMessage({ grabbyAdClick: card.href }, target);
       }
     } catch (e) {}
   });
@@ -98,10 +111,10 @@
   fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ads_config' }) })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (d) {
-      if (d && d.ads && d.ads.enabled) applyMeta(d.ads);
-      else injectTag('');
+      if (d && d.ads && d.ads.enabled) applyStructured(d.ads);
+      injectTag();
     })
-    .catch(function () { injectTag(''); });
+    .catch(function () { injectTag(); });
 })();
 </script>
 </body>
