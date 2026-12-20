@@ -133,6 +133,7 @@ jobs:
             --add-data "vidgrab;vidgrab" --add-data "grabby.ico;." --add-binary "qjs.exe;." \
             --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all imageio_ffmpeg --collect-submodules flask \
             --collect-all webview --collect-all clr_loader --collect-all pythonnet --collect-all cryptography --hidden-import clr \
+            --hidden-import _overlapped --hidden-import _asyncio \
             --hidden-import vidgrab.app --hidden-import vidgrab.qr --hidden-import vidgrab.vault --hidden-import vidgrab.billing \
             grabby_desktop.py
           ls -la dist
